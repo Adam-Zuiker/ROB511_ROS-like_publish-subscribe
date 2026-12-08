@@ -2,48 +2,46 @@
 
 import random
 
-from planning_support import bfs_moves, find_char, grid_from_rows, oracle_free, path_problems
+from planning_support import Report, attempt, check_path, find_char, grid_from_rows, oracle_free
 
 import planner
 
+LOOK_AT = ("planner.a_star and calculate_path (the -> lines above name the likely part); if the geometry or heap "
+           "tests also fail, fix those first, since a_star depends on neighbors, is_free and heap_sort")
 
-def plan(rows, start=None, goal=None):
+
+def plan_case(report, rows, label, start=None, goal=None, expected=None, size=0):
     grid = grid_from_rows(rows)
     start = start if start is not None else find_char(rows, "S")
     goal = goal if goal is not None else find_char(rows, "G")
-    return planner.a_star(start, goal, grid["info"], grid["data"]), start, goal, grid
-
-
-def assert_optimal(rows, start=None, goal=None):
-    path, start, goal, grid = plan(rows, start, goal)
-    shown = "\n".join(rows)
-    problems = path_problems(path, start, goal, grid["info"], grid["data"])
-    assert not problems, f"invalid path {path} from {start} to {goal} on\n{shown}\n" + "\n".join(problems)
-    best = bfs_moves(start, goal, grid["info"], grid["data"])
-    assert len(path) - 1 == best, f"path has {len(path) - 1} moves, minimum is {best}: {path} on\n{shown}"
-    return path
+    path = attempt(planner.a_star, start, goal, grid["info"], grid["data"])
+    return check_path(report, f"{label}, start {start} -> goal {goal}", path, start, goal,
+                      grid["info"], grid["data"], expected, size)
 
 
 def test_a_star_start_equals_goal_and_adjacent_goal():
+    report = Report("a_star trivial cases", "a_star's start == goal shortcut and calculate_path (start and goal "
+                                            "included, in order start -> goal); otherwise " + LOOK_AT)
     rows = ["...", "...", "..."]
-    path, *_ = plan(rows, (1, 1), (1, 1))
-    assert path == [(1, 1)], f"start == goal must return exactly one cell, got {path}"
-    path, *_ = plan(rows, (0, 0), (1, 0))
-    assert path == [(0, 0), (1, 0)], f"adjacent goal must return [start, goal], got {path}"
-    path, *_ = plan(rows, (2, 2), (2, 1))
-    assert path == [(2, 2), (2, 1)], f"adjacent goal (north) must return [start, goal], got {path}"
+    plan_case(report, rows, "start == goal returns [start]", (1, 1), (1, 1), [(1, 1)])
+    plan_case(report, rows, "adjacent goal to the east", (0, 0), (1, 0), [(0, 0), (1, 0)])
+    plan_case(report, rows, "adjacent goal to the north (y - 1)", (2, 2), (2, 1), [(2, 2), (2, 1)])
+    plan_case(report, rows, "two moves in a straight line", (0, 1), (2, 1), [(0, 1), (1, 1), (2, 1)])
+    report.finish()
 
 
 def test_a_star_detours_around_wall_with_minimum_moves():
+    report = Report("a_star wall detour", LOOK_AT)
     rows = ["S....",
             "####.",
             "G...."]
-    path = assert_optimal(rows)
     expected = [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (4, 1), (4, 2), (3, 2), (2, 2), (1, 2), (0, 2)]
-    assert path == expected, f"the only shortest route goes through the gap at (4,1): got {path}"
+    plan_case(report, rows, "the only shortest route goes through the gap at (4, 1)", expected=expected)
+    report.finish()
 
 
 def test_a_star_escapes_cup_where_heuristic_points_the_wrong_way():
+    report = Report("a_star cup escape", LOOK_AT)
     rows = ["...G...",
             ".#####.",
             ".#...#.",
@@ -51,30 +49,32 @@ def test_a_star_escapes_cup_where_heuristic_points_the_wrong_way():
             ".#...#.",
             ".##.##.",
             "......."]
-    path = assert_optimal(rows)
-    assert len(path) - 1 == 15, f"escaping the cup through (3,5) takes 15 moves, got {len(path) - 1}: {path}"
+    plan_case(report, rows, "escape the cup through (3, 5): 15 moves")
+    report.finish()
 
 
 def test_a_star_returns_none_when_goal_is_sealed_off_by_walls_or_unknown():
+    report = Report("a_star unreachable goals", "a path through a blocked cell means is_free / neighbors lets it "
+                                                "through; a crash or hang means the loop does not end when the "
+                                                "frontier runs out (a_star must return None)")
     walled = [".....",
               ".###.",
               ".#G#.",
               ".###.",
               "S...."]
-    path, *_ = plan(walled)
-    assert path is None, f"goal enclosed by 100s must be unreachable, got {path}"
-
-    unknown = ["S.???",
-               "..?G?",
-               "..???"]
-    path, *_ = plan(unknown)
-    assert path is None, f"goal enclosed by -1 (unknown) cells must be unreachable, got {path}"
-
-    path, *_ = plan(walled, start=(2, 2), goal=(0, 0))
-    assert path is None, f"start enclosed by walls must not reach the goal, got {path}"
+    plan_case(report, walled, "goal enclosed by 100s")
+    plan_case(report, ["S.???",
+                       "..?G?",
+                       "..???"], "goal enclosed by -1 (unknown) cells")
+    plan_case(report, walled, "start enclosed by walls", start=(2, 2), goal=(0, 0))
+    plan_case(report, ["S.#..",
+                       "..#.G",
+                       "..#.."], "a full wall column splits the map")
+    report.finish()
 
 
 def test_a_star_matches_bfs_on_random_maps():
+    report = Report("a_star on 300 random maps", LOOK_AT)
     rng = random.Random(511)
     for trial in range(300):
         width, height = rng.randint(2, 12), rng.randint(2, 12)
@@ -85,12 +85,5 @@ def test_a_star_matches_bfs_on_random_maps():
         if not free:
             continue
         start, goal = rng.choice(free), rng.choice(free)
-        best = bfs_moves(start, goal, grid["info"], grid["data"])
-        path = planner.a_star(start, goal, grid["info"], grid["data"])
-        shown = "\n".join(rows)
-        if best is None:
-            assert path is None, f"trial {trial}: {start}->{goal} is unreachable but a_star returned {path} on\n{shown}"
-            continue
-        problems = path_problems(path, start, goal, grid["info"], grid["data"])
-        assert not problems, f"trial {trial}: invalid path {path} from {start} to {goal} on\n{shown}\n" + "\n".join(problems)
-        assert len(path) - 1 == best, f"trial {trial}: {len(path) - 1} moves, minimum is {best}, {start}->{goal} on\n{shown}"
+        plan_case(report, rows, f"trial {trial} ({width}x{height})", start, goal, size=width * height)
+    report.finish()

@@ -2,7 +2,7 @@
 
 import copy
 
-from planning_support import grid_from_rows, map_publication
+from planning_support import Crash, Report, attempt, grid_from_rows, map_publication
 
 import map_store
 
@@ -20,79 +20,116 @@ def broken(change):
 
 
 def test_validate_map_accepts_spec_example_and_edge_values():
+    report = Report("map_store.validate_map accepting valid maps",
+                    "map_store.validate_map and its helpers integer() / number() / object_field(): a check that is "
+                    "too strict (e.g. rejecting int resolution, negative origin, or occupancy -1/127)")
     grid = copy.deepcopy(SPEC_MAP)
-    assert map_store.validate_map(grid) is grid, "validate_map should return the same map object it was given"
-
+    result = attempt(map_store.validate_map, grid)
+    report.check(result is grid, "the spec's example map is accepted and returned unchanged (same object)",
+                 [f"got {result!r}" if isinstance(result, Crash) else "returned a different object"])
     edge = grid_from_rows(["?#.", "..."], resolution=1, origin_x=-5, origin_y=-7.5)
     edge["data"][2] = 127
-    assert map_store.validate_map(edge) is edge, "int resolution, negative origin, and -1/100/127 occupancies are valid"
-
+    result = attempt(map_store.validate_map, edge)
+    report.check(result is edge, "int resolution 1, origin (-5, -7.5), occupancies -1, 100, 127 are valid",
+                 [f"got {result!r}"])
     single = grid_from_rows(["."], resolution=0.01)
-    assert map_store.validate_map(single) is single, "a 1x1 map with resolution 0.01 is valid"
+    result = attempt(map_store.validate_map, single)
+    report.check(result is single, "a 1x1 map with resolution 0.01 is valid", [f"got {result!r}"])
+    report.finish()
 
 
 def test_validate_map_rejects_each_malformed_field():
-    cases = {
-        "msg not an object": [1, 2, 3],
-        "msg is None": None,
-        "missing header": broken(lambda g: g.pop("header")),
-        "header not an object": broken(lambda g: g.update(header="map")),
-        "missing info": broken(lambda g: g.pop("info")),
-        "resolution zero": broken(lambda g: g["info"].update(resolution=0)),
-        "resolution negative": broken(lambda g: g["info"].update(resolution=-0.5)),
-        "resolution string": broken(lambda g: g["info"].update(resolution="0.5")),
-        "resolution bool": broken(lambda g: g["info"].update(resolution=True)),
-        "resolution infinite": broken(lambda g: g["info"].update(resolution=float("inf"))),
-        "resolution nan": broken(lambda g: g["info"].update(resolution=float("nan"))),
-        "width zero": broken(lambda g: g["info"].update(width=0)),
-        "width zero with matching empty data": broken(lambda g: (g["info"].update(width=0), g.update(data=[]))),
-        "height zero with matching empty data": broken(lambda g: (g["info"].update(height=0), g.update(data=[]))),
-        "width float": broken(lambda g: g["info"].update(width=4.0)),
-        "width bool": broken(lambda g: g["info"].update(width=True)),
-        "height negative": broken(lambda g: g["info"].update(height=-3)),
-        "height missing": broken(lambda g: g["info"].pop("height")),
-        "origin missing": broken(lambda g: g["info"].pop("origin")),
-        "origin.position missing": broken(lambda g: g["info"]["origin"].pop("position")),
-        "origin.position.x string": broken(lambda g: g["info"]["origin"]["position"].update(x="-1")),
-        "origin.position.y missing": broken(lambda g: g["info"]["origin"]["position"].pop("y")),
-        "data missing": broken(lambda g: g.pop("data")),
-        "data not a list": broken(lambda g: g.update(data="000")),
-        "data too short": broken(lambda g: g["data"].pop()),
-        "data too long": broken(lambda g: g["data"].append(0)),
-        "data has a float": broken(lambda g: g["data"].__setitem__(5, 0.5)),
-        "data has a bool": broken(lambda g: g["data"].__setitem__(11, False)),
-        "data has a string": broken(lambda g: g["data"].__setitem__(0, "0")),
-        "data has None": broken(lambda g: g["data"].__setitem__(3, None)),
-    }
-    for reason, grid in cases.items():
-        try:
-            map_store.validate_map(grid)
-        except ValueError:
-            continue
-        except Exception as exc:
-            raise AssertionError(f"validate_map with {reason} raised {type(exc).__name__} instead of ValueError: {exc}")
-        raise AssertionError(f"validate_map accepted a map with {reason}: {grid}")
+    report = Report("map_store.validate_map rejecting malformed maps",
+                    "the helper named on each FAIL row: integer() (bool excluded, positive means > 0), number() "
+                    "(finite, positive), object_field(), and validate_map's data checks (list, exact length "
+                    "width * height, every entry an integer)")
+    cases = [
+        ("msg is not an object", [1, 2, 3], "object_field(msg)"),
+        ("msg is None", None, "object_field(msg)"),
+        ("missing header", broken(lambda g: g.pop("header")), "object_field(header)"),
+        ("header is a string", broken(lambda g: g.update(header="map")), "object_field(header)"),
+        ("missing info", broken(lambda g: g.pop("info")), "object_field(info)"),
+        ("resolution 0", broken(lambda g: g["info"].update(resolution=0)), "number(resolution, positive)"),
+        ("resolution -0.5", broken(lambda g: g["info"].update(resolution=-0.5)), "number(resolution, positive)"),
+        ("resolution \"0.5\"", broken(lambda g: g["info"].update(resolution="0.5")), "number(resolution)"),
+        ("resolution true", broken(lambda g: g["info"].update(resolution=True)), "number(): bool excluded"),
+        ("resolution inf", broken(lambda g: g["info"].update(resolution=float("inf"))), "number(): isfinite"),
+        ("resolution nan", broken(lambda g: g["info"].update(resolution=float("nan"))), "number(): isfinite"),
+        ("width 0 (data still 12 long)", broken(lambda g: g["info"].update(width=0)), "integer(width, positive)"),
+        ("width 0 with empty data", broken(lambda g: (g["info"].update(width=0), g.update(data=[]))),
+         "integer(width, positive): must be > 0, not >= 0"),
+        ("height 0 with empty data", broken(lambda g: (g["info"].update(height=0), g.update(data=[]))),
+         "integer(height, positive): must be > 0, not >= 0"),
+        ("width 4.0 (a float)", broken(lambda g: g["info"].update(width=4.0)), "integer(width)"),
+        ("width true", broken(lambda g: g["info"].update(width=True)), "integer(): bool excluded"),
+        ("height -3", broken(lambda g: g["info"].update(height=-3)), "integer(height, positive)"),
+        ("height missing", broken(lambda g: g["info"].pop("height")), "integer(height)"),
+        ("origin missing", broken(lambda g: g["info"].pop("origin")), "object_field(info.origin)"),
+        ("origin.position missing", broken(lambda g: g["info"]["origin"].pop("position")),
+         "object_field(info.origin.position)"),
+        ("origin.position.x \"-1\"", broken(lambda g: g["info"]["origin"]["position"].update(x="-1")),
+         "number(position.x)"),
+        ("origin.position.y missing", broken(lambda g: g["info"]["origin"]["position"].pop("y")),
+         "number(position.y)"),
+        ("data missing", broken(lambda g: g.pop("data")), "validate_map: data must be a list"),
+        ("data is a string", broken(lambda g: g.update(data="000")), "validate_map: data must be a list"),
+        ("data one entry short", broken(lambda g: g["data"].pop()), "validate_map: len(data) != width * height"),
+        ("data one entry long", broken(lambda g: g["data"].append(0)), "validate_map: len(data) != width * height"),
+        ("data[5] = 0.5", broken(lambda g: g["data"].__setitem__(5, 0.5)), "integer(data[i])"),
+        ("data[11] = false", broken(lambda g: g["data"].__setitem__(11, False)), "integer(): bool excluded"),
+        ("data[0] = \"0\"", broken(lambda g: g["data"].__setitem__(0, "0")), "integer(data[i])"),
+        ("data[3] = null", broken(lambda g: g["data"].__setitem__(3, None)), "integer(data[i])"),
+    ]
+    for reason, grid, culprit in cases:
+        result = attempt(map_store.validate_map, grid)
+        raised_value_error = isinstance(result, Crash) and isinstance(result.error, ValueError)
+        if raised_value_error:
+            report.check(True, f"rejects: {reason}")
+        elif isinstance(result, Crash):
+            report.check(False, f"rejects: {reason}",
+                         [f"raised {type(result.error).__name__} instead of ValueError: {result.error}",
+                          f"-> check {culprit}"])
+        else:
+            report.check(False, f"rejects: {reason}", [f"was ACCEPTED -> check {culprit}"])
+    report.finish()
 
 
 def test_map_store_keeps_latest_valid_map_and_ignores_bad_or_unrelated_messages():
+    report = Report("map_store.MapStore",
+                    "MapStore.send: ignore anything but op 'publish' on topic '/map'; validate_map the msg; on "
+                    "ValueError keep the old map; otherwise REPLACE the stored map. MapStore.get returns it")
     store = map_store.MapStore()
-    assert store.get() is None, "a new MapStore must have no map"
-
     first = copy.deepcopy(SPEC_MAP)
-    store.send(map_publication(first))
-    assert store.get() == first, f"a valid /map publication should be stored, got {store.get()}"
-
-    store.send(map_publication(broken(lambda g: g["info"].update(width=0))))
-    assert store.get() == first, "an invalid /map must not replace the stored map"
-    store.send({"op": "publish", "topic": "/map"})
-    assert store.get() == first, "a /map publish with no msg must not replace the stored map"
-
-    other = grid_from_rows(["..", ".."])
-    store.send({"op": "publish", "topic": "/not_map", "msg": other})
-    assert store.get() == first, "a publication on another topic must be ignored"
-    store.send({"op": "status", "topic": "/map", "msg": other})
-    assert store.get() == first, "a non-publish op must be ignored"
-
     second = grid_from_rows(["...", "#.."], resolution=0.25, origin_x=3.0)
-    store.send(map_publication(second))
-    assert store.get() == second, f"a later valid /map must replace the earlier one, got {store.get()}"
+    other = grid_from_rows(["..", ".."])
+
+    def describe(value):
+        if value is None:
+            return "None"
+        if value == first:
+            return "the first map (4x3)"
+        if value == second:
+            return "the second map (3x2)"
+        if value == other:
+            return "the 2x2 map sent on another topic or op"
+        return repr(value)[:80]
+
+    steps = [
+        ("a new MapStore holds no map", None, None),
+        ("valid /map publication is stored", map_publication(first), first),
+        ("invalid /map (width 0) is ignored", map_publication(broken(lambda g: g["info"].update(width=0))), first),
+        ("/map publish without msg is ignored", {"op": "publish", "topic": "/map"}, first),
+        ("valid map on /not_map is ignored", {"op": "publish", "topic": "/not_map", "msg": other}, first),
+        ("op 'status' on /map is ignored", {"op": "status", "topic": "/map", "msg": other}, first),
+        ("a later valid /map replaces the stored one", map_publication(second), second),
+    ]
+    for label, message, expected in steps:
+        sent = None if message is None else attempt(store.send, message)
+        got = attempt(store.get)
+        if isinstance(sent, Crash):
+            report.check(False, label, [f"send() crashed: {sent!r}"])
+        else:
+            report.check(got == expected, label, [f"store.get() should be {describe(expected)}",
+                                                  f"store.get() is        {describe(got)}"])
+    report.add(["  (the steps run in order on one MapStore)"])
+    report.finish()

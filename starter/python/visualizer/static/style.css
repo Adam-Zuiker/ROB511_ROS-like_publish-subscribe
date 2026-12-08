@@ -1,0 +1,41 @@
+/* Shared by every page. */
+body { font: 14px/1.4 system-ui, sans-serif; margin: 0; background: #f6f6f4; color: #1d1d1b; }
+main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 16px; }
+main > h1 { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+aside { display: flex; flex-direction: column; gap: 10px; }
+fieldset { border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+legend { font-weight: 600; }
+label { display: block; margin: 3px 0; }
+input[type=number] { width: 6em; }
+input[type=range] { width: 100%; }
+textarea { width: 100%; height: 8em; font: 12px monospace; box-sizing: border-box; }
+button { margin: 2px 2px 2px 0; }
+canvas { background: #fff; border: 1px solid #ccc; border-radius: 6px; width: 100%; touch-action: none; }
+pre { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px; overflow: auto;
+      max-height: 16em; font-size: 12px; margin: 0; }
+table { border-collapse: collapse; font: 12px monospace; }
+td, th { border: 1px solid #ddd; padding: 2px 6px; text-align: right; }
+.ok { color: #1a7f37; }
+.bad { color: #b42318; }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+
+/* Project 1: A* page. */
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 6px 0; }
+.fields input[type=number] { width: 100%; box-sizing: border-box; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 4px; }
+input[type=text] { width: 100%; box-sizing: border-box; }
+button.primary { font-weight: 600; }
+.muted { color: #62708a; margin: 6px 0 0; font-size: 12px; }
+.checks { list-style: none; padding: 0; margin: 8px 0; }
+.checks li { padding: 1px 0 1px 1.3em; text-indent: -1.3em; }
+.checks li.pass::before { content: "✓ "; color: #1a7f37; font-weight: 700; }
+.checks li.fail { color: #b42318; }
+.checks li.fail::before { content: "✗ "; font-weight: 700; }
+.checks li.info { color: #62708a; }
+.checks li.info::before { content: "• "; }
+.readout { font: 12px monospace; margin: 6px 0; min-height: 1.4em; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 0; }
+.swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #9aa3b0; vertical-align: -2px; margin-right: 4px; }
+.swatch.round { border-radius: 50%; }
+.swatch.unknown { background: repeating-linear-gradient(45deg, #9aa3b0 0 2px, #c3c9d2 2px 5px); }
+.swatch.cross { background: #fff; color: #b42318; font-style: normal; font-weight: 700; text-align: center; line-height: 11px; }

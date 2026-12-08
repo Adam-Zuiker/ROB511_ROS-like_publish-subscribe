@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project 1: A*: visualizer</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <h1>Project 1: A* <small id="connection">checking...</small></h1>
+  <aside>
+    <fieldset>
+      <legend>Map</legend>
+      <button id="load-student">Load maps/student_map.json</button>
+      <div class="fields">
+        <label>width <input type="number" id="map-width" min="1" max="200" value="12"></label>
+        <label>height <input type="number" id="map-height" min="1" max="200" value="8"></label>
+        <label>resolution <input type="number" id="map-res" min="0.001" step="any" value="1"></label>
+        <label>origin x <input type="number" id="map-ox" step="any" value="0"></label>
+        <label>origin y <input type="number" id="map-oy" step="any" value="0"></label>
+      </div>
+      <button id="apply-map">Apply (keeps overlapping cells)</button>
+      <button id="clear-map">Clear all cells</button>
+      <label><input type="checkbox" id="follow-map" checked> show maps others publish on /map</label>
+      <p id="map-info" class="muted"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Edit (click or drag on the grid)</legend>
+      <div class="tools">
+        <label><input type="radio" name="tool" value="start"> start</label>
+        <label><input type="radio" name="tool" value="goal"> goal</label>
+        <label><input type="radio" name="tool" value="100" checked> wall (100)</label>
+        <label><input type="radio" name="tool" value="0"> free (0)</label>
+        <label><input type="radio" name="tool" value="-1"> unknown (-1)</label>
+        <label><input type="radio" name="tool" value="50"> 50 (blocked)</label>
+        <label><input type="radio" name="tool" value="49"> 49 (free)</label>
+      </div>
+      <label><input type="checkbox" id="snap" checked> snap start/goal to cell centers</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Plan</legend>
+      <button id="plan" class="primary">Publish map &amp; plan</button>
+      <button id="publish">Publish map only</button>
+      <button id="clear-path">Clear path</button>
+      <label><input type="checkbox" id="auto-plan" checked> replan after every edit</label>
+      <ul id="checks" class="checks"><li class="muted">no plan yet</li></ul>
+      <details>
+        <summary>raw /plan_path reply</summary>
+        <pre id="reply">no reply yet</pre>
+      </details>
+    </fieldset>
+
+    <fieldset>
+      <legend>Heap services</legend>
+      <label>numbers <input type="text" id="heap-numbers" value="3, -1, 2.5, 0, 7, -4, 2.5, 0"></label>
+      <button id="heap-sort">Call /heap_sort</button>
+      <button id="heapify">Call /heapify</button>
+      <pre id="heap-reply">no reply yet</pre>
+    </fieldset>
+  </aside>
+  <section>
+    <canvas id="view" width="800" height="560"></canvas>
+    <p id="readout" class="readout">move the mouse over the grid</p>
+    <p class="legend">
+      <span><i class="swatch" style="background:#ffffff"></i>free (0)</span>
+      <span><i class="swatch" style="background:#c9d1dc"></i>free (49)</span>
+      <span><i class="swatch" style="background:#202733"></i>blocked (&ge; 50)</span>
+      <span><i class="swatch unknown"></i>unknown (&lt; 0)</span>
+      <span><i class="swatch round" style="background:#2f8f52"></i>start</span>
+      <span><i class="swatch round" style="background:#c14a51"></i>goal</span>
+      <span><i class="swatch" style="background:#d99a1b"></i>path</span>
+      <span><i class="swatch cross">&times;</i>pose not at a cell center</span>
+    </p>
+  </section>
+</main>
+<script src="/bridge.js"></script>
+<script src="/astar.js"></script>
+</body>
+</html>

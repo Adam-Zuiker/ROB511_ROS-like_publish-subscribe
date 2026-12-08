@@ -1,4 +1,4 @@
-.PHONY: build run map test clean
+.PHONY: build run map test visualizer clean
 build:
 	python3 -m compileall -q src
 run:
@@ -8,6 +8,8 @@ map:
 	python3 tools/map_to_rosbridge.py maps/student_map.json
 test:
 	@python3 tests/run_tests.py $(TESTS)
+visualizer:
+	python3 visualizer/server.py
 clean:
 	find src tests -name '__pycache__' -type d -exec rm -rf {} +
 	rm -rf tests/.build
